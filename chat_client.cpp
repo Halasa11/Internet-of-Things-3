@@ -56,7 +56,11 @@ std::pair<std::thread, Channel<chat::chat_message>> make_receiver(uwe::socket* s
             
             // you need to fill in
             // receive message from server
-            // send it over channel (tx) to main UI thread
+            int len = sock->recvfrom(reinterpret_cast<char*>(&msg), sizeof(chat::chat_message), 0, nullptr, nullptr);
+            if (len > 0) {
+                // send it over channel (tx) to main UI thread
+                tx.send(msg);
+            }
             
             // exit receiver thread
             if (msg.type_ == chat::EXIT || (msg.type_ == chat::LACK && sent_leave)) {
@@ -82,7 +86,7 @@ int main(int argc, char ** argv) {
     // Set client IP address
     uwe::set_ipaddr(argv[1]);
 
-    const char* server_name = "192.168.1.8";
+    const char* server_name = "192.168.1.9";
 	
 	const int server_port = SERVER_PORT;
 
@@ -121,7 +125,7 @@ int main(int argc, char ** argv) {
     DEBUG("Join message (%s) sent, waiting for JACK\n", username.c_str());
     // wait for JACK
     sock.recvfrom(reinterpret_cast<char*>(&msg), sizeof(chat::chat_message), 0, nullptr, nullptr);
-
+    
     if (msg.type_ == chat::JACK) {
         DEBUG("Received jack\n");
 
@@ -143,16 +147,61 @@ int main(int argc, char ** argv) {
                         switch(type) {
                             case chat::EXIT: {
                                 DEBUG("Received Exit from GUI\n");
-                                // you need to fill in
+                                    // Prepare EXIT message to notify server
+                                    chat::chat_message exit_msg = chat::exit_msg(); // Assuming you have a function to prepare an EXIT message
+
+                                    // Send the EXIT message to the server
+                                    sock.sendto(reinterpret_cast<const char*>(&exit_msg), sizeof(chat::chat_message), 0,
+                                                (sockaddr*)&server_address, sizeof(server_address));
+
+                                    // Set the sent_leave flag to ensure the receiver thread exits if waiting for LACK after LEAVE
+                                    sent_leave = true;
+
+                                    // Set flag to exit the main loop
+                                    exit_loop = true;
                                 break;
                             }
                             case chat::LEAVE: {
                                 DEBUG("Received LEAVE from GUI\n");
+
+                                chat::chat_message leave_msg = chat::leave_msg();
+
+                                sock.sendto(reinterpret_cast<const char*>(&leave_msg), sizeof(chat::chat_message), 0,
+                                            (sockaddr*)&server_address, sizeof(server_address));
+
+                                sent_leave = true;
+
+                                exit_loop = true;
                                 // you need to fill in
                                 break;
                             }
                             case chat::LIST: {
                                 DEBUG("Received LIST from GUI\n");
+                                
+                                // std::string combinedUsernames;
+                                
+                                // // Check if usernames are split across username_ and message_ fields
+                                // if (strlen((*result).username_) > 0) {
+                                //     combinedUsernames += std::string{(*result).username_};
+                                // }
+                                // if (strlen((*result).message_) > 0) {
+                                //     if (!combinedUsernames.empty()) combinedUsernames += ":";
+                                //     combinedUsernames += std::string{(*result).message_};
+                                // }
+
+                                // // Split combinedUsernames into individual usernames
+                                // auto users = split(combinedUsernames, ':');
+                                // for (const auto& user : users) {
+                                //     if (user.compare(USER_END) == 0) {
+                                //         break; // If you encounter USER_END, stop processing
+                                //     }
+                                //     chat::display_command cmd{chat::GUI_USER_ADD, user};
+                                //     gui_tx.send(cmd); // Add each user to the GUI
+                                // }
+                                // chat::chat_message list_msg = chat::list_msg();
+
+                                // sock.sendto(reinterpret_cast<const char*>(&list_msg), sizeof(chat::chat_message), 0,
+                                //             (sockaddr*)&server_address, sizeof(server_address));
                                 // you need to fill in
                                 break;
                             }

@@ -43,6 +43,10 @@ $(BUILD_DIR)/%.o: %.c Makefile | $(BUILD_DIR)
 
 all: $(BUILD_DIR)/$(APP) $(BUILD_DIR)/$(SERVER)
 
+# Create build directory
+$(BUILD_DIR):
+	@mkdir -p $@
+
 $(BUILD_DIR)/$(APP): $(OBJECTS_CLIENT) Makefile
 	$(ECHO) linking $<
 	$(CC)  -o $@ $(OBJECTS_CLIENT) $(LDFLAGS)
