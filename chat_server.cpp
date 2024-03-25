@@ -129,6 +129,18 @@ void handle_join(
 
         // Send list of all online users to the newly joined user
         handle_list(online_users, username, "", client_address, sock, exit_loop);
+
+        std::string updatedUserList = ""; // Collect all usernames
+        for (const auto& user : online_users) {
+            updatedUserList += user.first + ":";
+        }
+        // Now send this list to all clients
+        for (const auto& user : online_users) {
+            auto list_msg = chat::list_msg(updatedUserList);
+            sock.sendto(
+                reinterpret_cast<const char*>(&list_msg), sizeof(chat::chat_message), 0,
+                (sockaddr*)user.second, sizeof(struct sockaddr_in));
+        }
     }
 
 }
@@ -166,7 +178,7 @@ void handle_directmessage(
     DEBUG("Received directmessage to %s\n", username.c_str());
 
     // handle sending direct message
-    if (search != online_users.end(); auto search = online_users.find(username)){
+    if (auto search = online_users.find(username); search != online_users.end()) {
     
         DEBUG("found user dm\n");
 

@@ -178,30 +178,10 @@ int main(int argc, char ** argv) {
                             case chat::LIST: {
                                 DEBUG("Received LIST from GUI\n");
                                 
-                                // std::string combinedUsernames;
-                                
-                                // // Check if usernames are split across username_ and message_ fields
-                                // if (strlen((*result).username_) > 0) {
-                                //     combinedUsernames += std::string{(*result).username_};
-                                // }
-                                // if (strlen((*result).message_) > 0) {
-                                //     if (!combinedUsernames.empty()) combinedUsernames += ":";
-                                //     combinedUsernames += std::string{(*result).message_};
-                                // }
+                                chat::chat_message list_msg = chat::list_msg();
 
-                                // // Split combinedUsernames into individual usernames
-                                // auto users = split(combinedUsernames, ':');
-                                // for (const auto& user : users) {
-                                //     if (user.compare(USER_END) == 0) {
-                                //         break; // If you encounter USER_END, stop processing
-                                //     }
-                                //     chat::display_command cmd{chat::GUI_USER_ADD, user};
-                                //     gui_tx.send(cmd); // Add each user to the GUI
-                                // }
-                                // chat::chat_message list_msg = chat::list_msg();
-
-                                // sock.sendto(reinterpret_cast<const char*>(&list_msg), sizeof(chat::chat_message), 0,
-                                //             (sockaddr*)&server_address, sizeof(server_address));
+                                sock.sendto(reinterpret_cast<const char*>(&list_msg), sizeof(chat::chat_message), 0,
+                                            (sockaddr*)&server_address, sizeof(server_address));
                                 // you need to fill in
                                 break;
                             }
@@ -210,6 +190,18 @@ int main(int argc, char ** argv) {
                                 // <username> : message
                                 if (cmds.size() == 2) {
                                     DEBUG("Received message from GUI\n");
+
+                                    // Extract the recipient username and the message
+                                    std::string targetUsername = cmds[0];
+                                    std::string dmMessage = cmds[1];
+
+                                    // Assuming chat::dm_msg() prepares a DM according to your chat protocol
+                                    chat::chat_message dm = chat::dm_msg(targetUsername, dmMessage);
+
+                                    // Send the direct message to the server
+                                    int sendResult = sock.sendto(
+                                        reinterpret_cast<const char*>(&dm), sizeof(chat::chat_message), 0,
+                                        (sockaddr*)&server_address, sizeof(server_address));
                                 }
                                 break;
                             }
