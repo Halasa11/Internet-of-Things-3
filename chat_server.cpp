@@ -175,19 +175,42 @@ void handle_jack(
 void handle_directmessage(
     online_users& online_users, std::string username, std::string message,
     struct sockaddr_in& client_address, uwe::socket& sock, bool& exit_loop) {
-    DEBUG("Received directmessage to %s\n", username.c_str());
+    
+
+    std::string sender_user;
+    bool sender_found = false;123;
+    for (const auto& user : online_users) {
+        if (user.second->sin_port == client_address.sin_port && user.second->sin_addr.s_addr == client_address.sin_addr.s_addr) {
+            sender_user = user.first;
+            sender_found = true;
+            break;
+        }
+    }
+
+    if (!sender_found) {
+        DEBUG("Sender not found based on client address\n");
+    }
+
+    DEBUG("Received directmessage to %s\n", sender_user.c_str());
 
     // handle sending direct message
-    if (auto search = online_users.find(username); search != online_users.end()) {
+    auto search = online_users.find(username);
+    if (search != online_users.end()) {
     
         DEBUG("found user dm\n");
 
-        auto dm_msg = chat::dm_msg(username, message);
+        auto dm_msg = chat::dm_msg(sender_user, message);
 
         int send_result = sock.sendto(
             reinterpret_cast<const char*>(&dm_msg), sizeof(chat::chat_message), 0,
             (sockaddr*)search->second, sizeof(struct sockaddr_in));
-    }
+
+        if (send_result < 0) {
+            DEBUG("Error sending direct message from %s to %s\n", sender_user.c_str(), username.c_str());
+        }
+    } /*else {
+        DEBUG("Recipient %s not found for direct message\n",username.c_str());
+    } */
         
         // remember you need to translate the client IP address with inet_ntoa, 
         // and also the user you are comparing

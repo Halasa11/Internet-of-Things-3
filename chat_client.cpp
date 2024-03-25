@@ -189,14 +189,14 @@ int main(int argc, char ** argv) {
                                 // the default case is that the command is a username for DM
                                 // <username> : message
                                 if (cmds.size() == 2) {
-                                    DEBUG("Received message from GUI\n");
+                                    // DEBUG("Received message from GUI\n");
 
                                     // Extract the recipient username and the message
                                     std::string targetUsername = cmds[0];
                                     std::string dmMessage = cmds[1];
 
                                     // Assuming chat::dm_msg() prepares a DM according to your chat protocol
-                                    chat::chat_message dm = chat::dm_msg(targetUsername, dmMessage);
+                                    auto dm = chat::dm_msg(targetUsername, dmMessage);
 
                                     // Send the direct message to the server
                                     int sendResult = sock.sendto(
