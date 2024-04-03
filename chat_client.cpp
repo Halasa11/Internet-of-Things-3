@@ -11,7 +11,7 @@
 // IOT socket api
 #include <iot/socket.hpp>
 
-#include <chat.hpp>
+#include "chat_ex1.hpp"
 #include <gui.hpp>
 #include <colors.hpp>
 #include <util.hpp>
@@ -31,12 +31,14 @@ std::atomic<bool> sent_leave{false};
 */
 chat::chat_type to_type(std::string cmd) {
   switch(string_to_int(cmd.c_str())) {
-    // case string_to_int("join"): return chat::JOIN;
+    case string_to_int("join"): return chat::JOIN;
     // case string_to_int("bc"): return chat::BROADCAST;
     // case string_to_int("dm"): return chat::DIRECTMESSAGE;
     case string_to_int("list"): return chat::LIST;
     case string_to_int("leave"): return chat::LEAVE;
     case string_to_int("exit"): return chat::EXIT;
+    case string_to_int("creategroup"): return chat::CREATE_GROUP;
+    case string_to_int("messagegroup"): return chat::GROUP_MESSAGE;
     default:
       return chat::UNKNOWN; 
   }
@@ -86,7 +88,7 @@ int main(int argc, char ** argv) {
     // Set client IP address
     uwe::set_ipaddr(argv[1]);
 
-    const char* server_name = "192.168.1.9";
+    const char* server_name = "192.168.1.100";
 	
 	const int server_port = SERVER_PORT;
 
@@ -148,7 +150,7 @@ int main(int argc, char ** argv) {
                             case chat::EXIT: {
                                 DEBUG("Received Exit from GUI\n");
                                     // Prepare EXIT message to notify server
-                                    chat::chat_message exit_msg = chat::exit_msg();
+                                    chat::chat_message exit_msg = chat::exit_msg(); // Assuming you have a function to prepare an EXIT message
 
                                     // Send the EXIT message to the server
                                     sock.sendto(reinterpret_cast<const char*>(&exit_msg), sizeof(chat::chat_message), 0,
@@ -172,7 +174,7 @@ int main(int argc, char ** argv) {
                                 sent_leave = true;
 
                                 exit_loop = true;
-                                
+                                // you need to fill in
                                 break;
                             }
                             case chat::LIST: {
@@ -182,23 +184,54 @@ int main(int argc, char ** argv) {
 
                                 sock.sendto(reinterpret_cast<const char*>(&list_msg), sizeof(chat::chat_message), 0,
                                             (sockaddr*)&server_address, sizeof(server_address));
-                                
+                                // you need to fill in
                                 break;
                             }
+                            
+                            case chat::CREATE_GROUP: {
+                                std::string members;
+                                std::string groupname = cmds[1]; // This currently holds the whole string
+                                members = groupname;
+
+                                auto msg = chat::create_group(groupname, members);
+                                
+                                sock.sendto(reinterpret_cast<const char*>(&msg), sizeof(chat::chat_message), 0,
+                                            (sockaddr*)&server_address, sizeof(server_address));
+                                
+                                // DEBUG("groupname: %s / members: %s\n", groupname.c_str(), members.c_str());
+
+                                break;
+                            }
+
+                            case chat::GROUP_MESSAGE: {
+                                std::string message;
+                                std::string groupname = cmds[1]; // This currently holds the whole string
+                                message = groupname;
+
+                                auto msg = chat::group_message(groupname, message);
+                                
+                                sock.sendto(reinterpret_cast<const char*>(&msg), sizeof(chat::chat_message), 0,
+                                            (sockaddr*)&server_address, sizeof(server_address));
+                                
+                                // DEBUG("groupname: %s / message: %s\n", groupname.c_str(), message.c_str());
+
+                                break;
+                            }
+
                             default: {
                                 // the default case is that the command is a username for DM
                                 // <username> : message
                                 if (cmds.size() == 2) {
                                     // DEBUG("Received message from GUI\n");
 
-                                    // extract the recipient username and the message
+                                    // Extract the recipient username and the message
                                     std::string targetUsername = cmds[0];
                                     std::string dmMessage = cmds[1];
 
-                                    // create direct message object
+                                    // Assuming chat::dm_msg() prepares a DM according to your chat protocol
                                     auto dm = chat::dm_msg(targetUsername, dmMessage);
 
-                                    // send the direct message to the server
+                                    // Send the direct message to the server
                                     int sendResult = sock.sendto(
                                         reinterpret_cast<const char*>(&dm), sizeof(chat::chat_message), 0,
                                         (sockaddr*)&server_address, sizeof(server_address));
@@ -250,6 +283,15 @@ int main(int argc, char ** argv) {
                         }
                         case chat::DIRECTMESSAGE: {
                             std::string msg{"dm("};
+                            msg.append((char*)(*result).username_);
+                            msg.append("): ");
+                            msg.append((char*)(*result).message_);
+                            chat::display_command cmd{chat::GUI_CONSOLE, msg};
+                            gui_tx.send(cmd);
+                            break;
+                        }
+                        case chat::GROUP_MESSAGE: {
+                            std::string msg{"group message("};
                             msg.append((char*)(*result).username_);
                             msg.append("): ");
                             msg.append((char*)(*result).message_);

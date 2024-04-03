@@ -6,8 +6,10 @@
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+#include <sstream>
+#include <algorithm>
 
-#include <chat.hpp>
+#include "chat_ex1.hpp"
 
 #define USER_ALL "__ALL"
 #define USER_END "END"
@@ -16,6 +18,8 @@
  * @brief map of current online clients
 */
 typedef std::map<std::string, sockaddr_in *> online_users;
+
+std::vector<std::string> usernames;
 
 void handle_list(
     online_users& online_users, std::string username, std::string,
@@ -105,7 +109,6 @@ void handle_join(
     online_users& online_users, std::string username, std::string, 
     struct sockaddr_in& client_address, uwe::socket& sock, bool& exit_loop) {
     DEBUG("Received join\n");
-
     // first check user not already online
     if (auto search = online_users.find(username); search != online_users.end()) {
         handle_error(ERR_USER_ALREADY_ONLINE, client_address, sock, exit_loop);
@@ -114,22 +117,17 @@ void handle_join(
         // Allocate memory for the new user's address and copy the address
         sockaddr_in *newUserAddress = new sockaddr_in;
         *newUserAddress = client_address;
-
         // Add the new user to the online users map
         online_users[username] = newUserAddress;
-
         // Send back JACK message to the client that has joined
         auto jack_msg = chat::jack_msg();
         int value = sock.sendto(reinterpret_cast<const char*>(&jack_msg), sizeof(jack_msg), 0,
                     (sockaddr*)&client_address, sizeof(struct sockaddr_in));
-
         // Send broadcast to all other clients that a new user has joined
         std::string broadcast_message =" has joined the chat.";
         handle_broadcast(online_users, username, broadcast_message, client_address, sock, exit_loop);
-
         // Send list of all online users to the newly joined user
-        handle_list(online_users, "__ALL", "", client_address, sock, exit_loop);
-
+        handle_list(online_users, username, "", client_address, sock, exit_loop);
         std::string updatedUserList = ""; // Collect all usernames
         for (const auto& user : online_users) {
             updatedUserList += user.first + ":";
@@ -175,62 +173,45 @@ void handle_directmessage(
     online_users& online_users, std::string username, std::string message,
     struct sockaddr_in& client_address, uwe::socket& sock, bool& exit_loop) {
     
-    std::string sender_user; // variable to store the message of the sender username
-    bool sender_found = false;123; // flag to indicate if the sender was found in the map of users (online_users)
 
-    // Iterate through the list of online users to find the sender based on their network address
+    std::string sender_user;
+    bool sender_found = false;
     for (const auto& user : online_users) {
-        // Compare client's network address and port with those stored in online_users
         if (user.second->sin_port == client_address.sin_port && user.second->sin_addr.s_addr == client_address.sin_addr.s_addr) {
-            sender_user = user.first; // assigning the sender's username to the variable sender_user
-            sender_found = true; // set flag to true
-            break; // exit loop after finding the sender
+            sender_user = user.first;
+            sender_found = true;
+            break;
         }
     }
 
-    // if the sender was not found send back a debug to the server indicating that
     if (!sender_found) {
         DEBUG("Sender not found based on client address\n");
     }
 
-    // log receiving a direct message to the server
     DEBUG("Received directmessage to %s\n", sender_user.c_str());
 
     // handle sending direct message
-    // find the recipient user in the map of online users
     auto search = online_users.find(username);
     if (search != online_users.end()) {
-
-        // log finding the user to the server
+    
         DEBUG("found user dm\n");
 
-        // create a direct message object
         auto dm_msg = chat::dm_msg(sender_user, message);
 
-        // send the direct message to the recipient
         int send_result = sock.sendto(
             reinterpret_cast<const char*>(&dm_msg), sizeof(chat::chat_message), 0,
             (sockaddr*)search->second, sizeof(struct sockaddr_in));
 
-        // check if sending the message was successful
         if (send_result < 0) {
-            // log an error otherwise, to the server
             DEBUG("Error sending direct message from %s to %s\n", sender_user.c_str(), username.c_str());
         }
-    } else { // if user (recipient) is not found
-
-        // log an user not found to the server
+    } else {
         DEBUG("User %s not found for direct message\n", username.c_str());
-
-        // create a error message object
+        // TODO: error message
         auto msg = chat::error_msg(ERR_UNKNOWN_USERNAME);
-
-        // send the error message to the user trying to send the direct message
         int len = sock.sendto(
             reinterpret_cast<const char*>(&msg), sizeof(chat::chat_message), 0,
             (sockaddr*)&client_address, sizeof(struct sockaddr_in));
-
-        // call the error handle
         handle_error(ERR_UNKNOWN_USERNAME, client_address, sock, exit_loop); 
     }
 }
@@ -472,11 +453,123 @@ void handle_error(
 }
 
 /**
+
+ * @brief Map of current online clients
+
+*/
+
+std::map<std::string, std::vector<std::string>> groups;
+
+std::vector<std::string> member_usernames;
+
+void handle_creategroup(
+    online_users& online_users, std::string groupname, std::string username, 
+    struct sockaddr_in& client_address, uwe::socket& sock, bool& exit_loop) {
+    username = "";
+    // find username
+    for (const auto user: online_users) {
+        if (strcmp(inet_ntoa(client_address.sin_addr), inet_ntoa(user.second->sin_addr)) == 0 &&
+            client_address.sin_port == user.second->sin_port) {
+                username = user.first;
+        }
+    }
+
+    std::string members;
+    // The group does not exist, so create it
+    
+    // Use a stringstream to split the members string by commas
+    std::stringstream ss(groupname);
+    std::string member;
+    bool firststring = true;
+    while (getline(ss, member, ',')) {
+        if (firststring) {
+            groupname = member; // Save the first member as groupname
+            firststring = false; // Reset the flag so this block doesn't run again
+            continue; // Skip the rest of the loop for the first member
+        }
+        // check if the member exists in `online_users` before adding
+        if (online_users.find(member) != online_users.end()) {
+            member_usernames.push_back(member);
+            DEBUG ("member added to group: %s\n", member.c_str());
+        }
+    }
+
+    if (groups.find(groupname) == groups.end()) {
+
+        // Now `member_usernames` contains all valid, online members to be added to the group
+        groups[groupname] = member_usernames;
+        DEBUG("Group %s created with %lu members\n", groupname.c_str(), member_usernames.size());
+        std::string groupmessage = "has created group: " + groupname;
+
+        handle_broadcast(online_users, username, groupmessage, client_address, sock, exit_loop);
+
+        DEBUG ("group created %s\n", groupname.c_str());
+        auto group_msg = chat::create_group(groupname, member);
+        sock.sendto(reinterpret_cast<const char*>(&group_msg), sizeof(chat::chat_message), 0,
+                    (sockaddr*)&client_address, sizeof(struct sockaddr_in));
+    } else {
+        // Group already exists, send an error message
+        handle_error(ERR_UNKNOWN_USERNAME, client_address, sock, exit_loop);
+        DEBUG ("Error group already exists\n");
+    }
+};
+
+void handle_messagegroup(
+    online_users& online_users, std::string groupname, std::string username, 
+    struct sockaddr_in& client_address, uwe::socket& sock, bool& exit_loop) {
+    username = "";
+    // find username
+    for (const auto user: online_users) {
+        if (strcmp(inet_ntoa(client_address.sin_addr), inet_ntoa(user.second->sin_addr)) == 0 &&
+            client_address.sin_port == user.second->sin_port) {
+                username = user.first;
+        }
+    }
+
+    std::stringstream ss(groupname);
+    std::string message;
+    bool firststring = true;
+    while (getline(ss, message, ',')) {
+        if (firststring) {
+            groupname = message; // Save the first message as groupname
+            firststring = false; // Reset the flag so this block doesn't run again
+            continue; // Skip the rest of the loop for the first message
+        }
+    }
+
+    if (groups.find(groupname) != groups.end()) {
+        DEBUG ("group found\n");
+        if (std::find(member_usernames.begin(), member_usernames.end(), username) != member_usernames.end()) { // Sender is a group member
+        for (const auto& member : member_usernames) {
+            if (member != username) {
+                auto it = online_users.find(member);
+                if (it != online_users.end()) {
+                    // Now, 'it->second' should point to the actual sockaddr_in structure or a pointer to it
+                    auto& member_address = *(it->second); // Dereference if it's a pointer
+
+                    DEBUG ("message sent to %s\n", member.c_str());
+
+                    auto group_message = chat::group_message(groupname, message);
+
+                    int send_message = sock.sendto(
+                        reinterpret_cast<const char*>(&group_message), sizeof(chat::chat_message), 0,
+                        (sockaddr*)&member_address, sizeof(struct sockaddr_in));
+                }
+            }
+        }
+        }
+    } else {
+        DEBUG("Group %s not found for group message\n", groupname.c_str());
+    }
+};
+
+
+/**
  * @brief function table, mapping command type to handler.
 */
-void (*handle_messages[9])(online_users&, std::string, std::string, struct sockaddr_in&, uwe::socket&, bool& exit_loop) = {
+void (*handle_messages[12])(online_users&, std::string, std::string, struct sockaddr_in&, uwe::socket&, bool& exit_loop) = {
     handle_join, handle_jack, handle_broadcast, handle_directmessage,
-    handle_list, handle_leave, handle_lack, handle_exit, handle_error
+    handle_list, handle_leave, handle_lack, handle_exit, handle_creategroup,handle_messagegroup, handle_error,
 };
 
 /**
@@ -526,7 +619,9 @@ void server() {
             auto type = static_cast<chat::chat_type>(message->type_);
             std::string username{(const char*)&message->username_[0]};
             std::string msg{(const char*)&message->message_[0]};
-
+            // std::string groupname{(const char*)&message->groupname_[0]};
+            // std::vector <std::string> groupusers;
+            
             if (is_valid_type(type)) {
                 DEBUG("handling msg type %d\n", type);
                 // valid type, so dispatch message handler
@@ -544,7 +639,7 @@ void server() {
 */
 int main(void) { 
     // Set server IP address
-    uwe::set_ipaddr("192.168.1.9");
+    uwe::set_ipaddr("192.168.1.100");
     server();
 
     return 0;
