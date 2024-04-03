@@ -128,7 +128,7 @@ void handle_join(
         handle_broadcast(online_users, username, broadcast_message, client_address, sock, exit_loop);
 
         // Send list of all online users to the newly joined user
-        handle_list(online_users, username, "", client_address, sock, exit_loop);
+        handle_list(online_users, "__ALL", "", client_address, sock, exit_loop);
 
         std::string updatedUserList = ""; // Collect all usernames
         for (const auto& user : online_users) {
@@ -142,7 +142,6 @@ void handle_join(
                 (sockaddr*)user.second, sizeof(struct sockaddr_in));
         }
     }
-
 }
 
 /**
@@ -176,55 +175,62 @@ void handle_directmessage(
     online_users& online_users, std::string username, std::string message,
     struct sockaddr_in& client_address, uwe::socket& sock, bool& exit_loop) {
     
+    std::string sender_user; // variable to store the message of the sender username
+    bool sender_found = false;123; // flag to indicate if the sender was found in the map of users (online_users)
 
-    std::string sender_user;
-    bool sender_found = false;123;
+    // Iterate through the list of online users to find the sender based on their network address
     for (const auto& user : online_users) {
+        // Compare client's network address and port with those stored in online_users
         if (user.second->sin_port == client_address.sin_port && user.second->sin_addr.s_addr == client_address.sin_addr.s_addr) {
-            sender_user = user.first;
-            sender_found = true;
-            break;
+            sender_user = user.first; // assigning the sender's username to the variable sender_user
+            sender_found = true; // set flag to true
+            break; // exit loop after finding the sender
         }
     }
 
+    // if the sender was not found send back a debug to the server indicating that
     if (!sender_found) {
         DEBUG("Sender not found based on client address\n");
     }
 
+    // log receiving a direct message to the server
     DEBUG("Received directmessage to %s\n", sender_user.c_str());
 
     // handle sending direct message
+    // find the recipient user in the map of online users
     auto search = online_users.find(username);
     if (search != online_users.end()) {
-    
+
+        // log finding the user to the server
         DEBUG("found user dm\n");
 
+        // create a direct message object
         auto dm_msg = chat::dm_msg(sender_user, message);
 
+        // send the direct message to the recipient
         int send_result = sock.sendto(
             reinterpret_cast<const char*>(&dm_msg), sizeof(chat::chat_message), 0,
             (sockaddr*)search->second, sizeof(struct sockaddr_in));
 
+        // check if sending the message was successful
         if (send_result < 0) {
+            // log an error otherwise, to the server
             DEBUG("Error sending direct message from %s to %s\n", sender_user.c_str(), username.c_str());
         }
-    } /*else {
-        DEBUG("Recipient %s not found for direct message\n",username.c_str());
-    } */
-        
-        // remember you need to translate the client IP address with inet_ntoa, 
-        // and also the user you are comparing
-        
-        // check if user matches the incoming client address, using strcmp, and
-        // and if so send message with chat::dm_msg()
- 
-    else {
+    } else { // if user (recipient) is not found
+
+        // log an user not found to the server
         DEBUG("User %s not found for direct message\n", username.c_str());
-        // TODO: error message
+
+        // create a error message object
         auto msg = chat::error_msg(ERR_UNKNOWN_USERNAME);
+
+        // send the error message to the user trying to send the direct message
         int len = sock.sendto(
             reinterpret_cast<const char*>(&msg), sizeof(chat::chat_message), 0,
             (sockaddr*)&client_address, sizeof(struct sockaddr_in));
+
+        // call the error handle
         handle_error(ERR_UNKNOWN_USERNAME, client_address, sock, exit_loop); 
     }
 }

@@ -148,7 +148,7 @@ int main(int argc, char ** argv) {
                             case chat::EXIT: {
                                 DEBUG("Received Exit from GUI\n");
                                     // Prepare EXIT message to notify server
-                                    chat::chat_message exit_msg = chat::exit_msg(); // Assuming you have a function to prepare an EXIT message
+                                    chat::chat_message exit_msg = chat::exit_msg();
 
                                     // Send the EXIT message to the server
                                     sock.sendto(reinterpret_cast<const char*>(&exit_msg), sizeof(chat::chat_message), 0,
@@ -172,7 +172,7 @@ int main(int argc, char ** argv) {
                                 sent_leave = true;
 
                                 exit_loop = true;
-                                // you need to fill in
+                                
                                 break;
                             }
                             case chat::LIST: {
@@ -182,7 +182,7 @@ int main(int argc, char ** argv) {
 
                                 sock.sendto(reinterpret_cast<const char*>(&list_msg), sizeof(chat::chat_message), 0,
                                             (sockaddr*)&server_address, sizeof(server_address));
-                                // you need to fill in
+                                
                                 break;
                             }
                             default: {
@@ -191,14 +191,14 @@ int main(int argc, char ** argv) {
                                 if (cmds.size() == 2) {
                                     // DEBUG("Received message from GUI\n");
 
-                                    // Extract the recipient username and the message
+                                    // extract the recipient username and the message
                                     std::string targetUsername = cmds[0];
                                     std::string dmMessage = cmds[1];
 
-                                    // Assuming chat::dm_msg() prepares a DM according to your chat protocol
+                                    // create direct message object
                                     auto dm = chat::dm_msg(targetUsername, dmMessage);
 
-                                    // Send the direct message to the server
+                                    // send the direct message to the server
                                     int sendResult = sock.sendto(
                                         reinterpret_cast<const char*>(&dm), sizeof(chat::chat_message), 0,
                                         (sockaddr*)&server_address, sizeof(server_address));
